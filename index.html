@@ -1,0 +1,585 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>沉溺宇宙</title>
+    <link rel="manifest" href="./manifest.json">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <link class="apple-touch-icon" href="icon.png">
+    
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <style>
+        body { 
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; 
+            user-select: none; 
+            -webkit-tap-highlight-color: transparent; 
+            background: radial-gradient(circle at 50% 30%, #1e1b4b 0%, #090d16 100%);
+            background-size: cover;
+            overflow: hidden;
+            touch-action: none; 
+        }
+        ::-webkit-scrollbar { display: none; }
+        /* 增加可点击元素的视觉反馈与响应范围 */
+        .app-icon, .dock-item, button, select, input, textarea { pointer-events: auto !important; cursor: pointer; }
+        .app-icon { touch-action: manipulation; transition: transform 0.2s; }
+        .app-icon:active { transform: scale(0.88); opacity: 0.8; }
+        .dock-item:active { transform: scale(0.88); opacity: 0.7; }
+        .custom-bubble-self { background-color: var(--bubble-self-bg, #95ec69) !important; }
+        .app-modal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: #070a12; z-index: 80; flex-direction: column; }
+        input, textarea, select { user-select: text !important; -webkit-user-select: text !important; }
+        
+        /* 微信定制层气泡微菜单 */
+        .msg-menu { display: none; position: fixed; background: rgba(0,0,0,0.9); color: white; border-radius: 12px; padding: 8px 16px; z-index: 200; font-size: 12px; white-space: nowrap; box-shadow: 0 8px 24px rgba(0,0,0,0.4); border: 1px solid rgba(255,255,255,0.1); }
+        .msg-menu button { margin: 0 8px; font-weight: bold; color: #fff; background: transparent; border: none; }
+        .msg-menu button:active { opacity: 0.6; }
+    </style>
+</head>
+<body class="w-screen h-screen relative flex flex-col justify-between text-white overflow-hidden select-none">
+
+    <div id="statusBar" class="w-full h-12 px-6 pt-5 flex justify-between items-center text-xs z-40 fixed top-0 left-0 bg-transparent">
+        <span id="statusTime" class="font-bold tracking-tight">00:00</span>
+        <div class="flex items-center space-x-2 opacity-90 pointer-events-none">
+            <i class="fas fa-signal"></i><span class="text-[9px] font-bold">5G</span>
+            <i class="fas fa-wifi"></i><i class="fas fa-battery-full text-emerald-400"></i>
+        </div>
+    </div>
+
+    <div id="dropdownPanel" class="fixed -top-[390px] left-0 w-full h-[370px] bg-slate-950/95 backdrop-blur-2xl rounded-b-[36px] transition-all duration-300 ease-out z-50 p-6 shadow-2xl border-b border-gray-800/60 flex flex-col justify-between">
+        <div class="flex justify-between items-center mt-6">
+            <div>
+                <div class="flex items-center space-x-2 bg-gray-900/80 px-3 py-1.5 rounded-full border border-gray-800">
+                    <i class="fas fa-location-dot text-pink-400 text-xs"></i>
+                    <select id="citySelect" class="bg-transparent border-none text-xs font-bold focus:outline-none text-white">
+                        <option value="Asia/Shanghai" selected>北京/上海 (CST)</option>
+                        <option value="America/New_York">纽约 (EST)</option>
+                        <option value="Asia/Tokyo">东京 (JST)</option>
+                    </select>
+                </div>
+                <p id="panelDate" class="text-xs text-gray-400 mt-2 font-medium">--</p>
+            </div>
+            <div class="text-right">
+                <p id="panelTime" class="text-4xl font-extralight tracking-tight text-pink-100">00:00</p>
+                <p class="text-[11px] text-pink-300/90 mt-1"><i class="fas fa-cloud-sun mr-1"></i>樱花镇: 晴 26°C</p>
+            </div>
+        </div>
+        <div class="bg-gray-900/50 p-4 rounded-2xl border border-gray-800 mb-2 flex justify-between items-center">
+            <span class="text-xs text-gray-300"><i class="fas fa-database mr-1.5 text-blue-400"></i>高级数据融合与还原中心</span>
+            <label class="bg-gradient-to-r from-blue-600 to-indigo-600 active:scale-95 text-white text-[11px] font-bold px-4 py-2 rounded-xl cursor-pointer shadow-md transition-transform">
+                导入备份 JSON
+                <input type="file" id="importJsonInput" accept=".json" class="hidden">
+            </label>
+        </div>
+        <div id="dragHandle" class="w-20 h-4 flex items-center justify-center mx-auto -mb-2"><div class="w-14 h-1.5 bg-gray-700 rounded-full pointer-events-none"></div></div>
+    </div>
+
+    <main id="homeScreen" class="flex-1 pt-24 pb-28 px-6 overflow-y-auto grid grid-cols-4 gap-x-3 gap-y-8 content-start z-10">
+        <div id="app_wechat" class="app-icon flex flex-col items-center space-y-2">
+            <div class="w-15 h-15 bg-gradient-to-tr from-emerald-600 to-green-400 rounded-[20px] flex items-center justify-center shadow-lg relative border border-emerald-500/20 pointer-events-none">
+                <i class="fas fa-comment text-white text-2xl drop-shadow"></i>
+                <span class="absolute -top-1 -right-1 bg-red-500 text-white text-[9px] font-black px-1.5 py-0.5 rounded-full shadow-md animate-pulse">214</span>
+            </div>
+            <span id="desktopWechatRemark" class="text-[11px] font-medium text-center truncate w-full tracking-wide drop-shadow-md pointer-events-none">沈灼川</span>
+        </div>
+
+        <div id="app_town" class="app-icon flex flex-col items-center space-y-2">
+            <div class="w-15 h-15 bg-gradient-to-tr from-pink-500 to-rose-400 rounded-[20px] flex items-center justify-center shadow-lg border border-pink-400/20 pointer-events-none"><i class="fas fa-map-marked-alt text-xl text-white drop-shadow"></i></div>
+            <span class="text-[11px] font-medium text-center truncate w-full tracking-wide drop-shadow-md pointer-events-none">互动小镇</span>
+        </div>
+
+        <div id="app_pet" class="app-icon flex flex-col items-center space-y-2">
+            <div class="w-15 h-15 bg-gradient-to-tr from-amber-500 to-orange-400 rounded-[20px] flex items-center justify-center shadow-lg border border-amber-400/20 pointer-events-none"><i class="fas fa-paw text-xl text-white drop-shadow"></i></div>
+            <span class="text-[11px] font-medium text-center truncate w-full tracking-wide drop-shadow-md pointer-events-none">宠物小窝</span>
+        </div>
+
+        <div id="app_health" class="app-icon flex flex-col items-center space-y-2">
+            <div class="w-15 h-15 bg-gradient-to-tr from-sky-500 to-cyan-400 rounded-[20px] flex items-center justify-center shadow-lg border border-sky-400/20 pointer-events-none"><i class="fas fa-heartbeat text-xl text-white drop-shadow"></i></div>
+            <span class="text-[11px] font-medium text-center truncate w-full tracking-wide drop-shadow-md pointer-events-none">健康打卡</span>
+        </div>
+
+        <div id="app_cosmos" class="app-icon flex flex-col items-center space-y-2">
+            <div class="w-15 h-15 bg-gradient-to-tr from-indigo-600 to-purple-500 rounded-[20px] flex items-center justify-center shadow-lg border border-indigo-500/20 pointer-events-none"><i class="fas fa-user-astronaut text-xl text-white drop-shadow"></i></div>
+            <span class="text-[11px] font-medium text-center truncate w-full tracking-wide drop-shadow-md pointer-events-none">雪川宇宙</span>
+        </div>
+
+        <div id="app_signal" class="app-icon flex flex-col items-center space-y-2">
+            <div class="w-15 h-15 bg-gradient-to-tr from-violet-600 to-fuchsia-500 rounded-[20px] flex items-center justify-center shadow-lg border border-violet-500/20 pointer-events-none"><i class="fas fa-key text-xl text-white drop-shadow"></i></div>
+            <span class="text-[11px] font-medium text-center truncate w-full tracking-wide drop-shadow-md pointer-events-none">秘密信号</span>
+        </div>
+
+        <div id="app_charge" class="app-icon flex flex-col items-center space-y-2">
+            <div class="w-15 h-15 bg-gradient-to-tr from-yellow-500 to-amber-400 rounded-[20px] flex items-center justify-center shadow-lg border border-yellow-400/20 pointer-events-none"><i class="fas fa-bolt text-xl text-white drop-shadow"></i></div>
+            <span class="text-[11px] font-medium text-center truncate w-full tracking-wide drop-shadow-md pointer-events-none">充电站</span>
+        </div>
+
+        <div id="app_station" class="app-icon flex flex-col items-center space-y-2">
+            <div class="w-15 h-15 bg-gradient-to-tr from-red-600 to-rose-500 rounded-[20px] flex items-center justify-center shadow-lg border border-red-500/20 pointer-events-none"><i class="fas fa-subway text-xl text-white drop-shadow"></i></div>
+            <span class="text-[11px] font-medium text-center truncate w-full tracking-wide drop-shadow-md pointer-events-none">214终点站</span>
+        </div>
+    </main>
+
+    <div class="w-[92%] h-20 bg-slate-950/65 backdrop-blur-2xl rounded-[32px] fixed bottom-5 left-1/2 -translate-x-1/2 z-20 flex justify-around items-center px-3 shadow-2xl border border-white/10">
+        <div id="dock_settings" class="dock-item flex flex-col items-center text-gray-300 w-12 text-center"><i class="fas fa-cog text-xl text-pink-400/90 pointer-events-none"></i><span class="text-[9px] mt-1 font-medium pointer-events-none">设置</span></div>
+        <div id="dock_beauty" class="dock-item flex flex-col items-center text-gray-300 w-12 text-center"><i class="fas fa-palette text-xl text-purple-400/90 pointer-events-none"></i><span class="text-[9px] mt-1 font-medium pointer-events-none">美化</span></div>
+        <div id="dock_preset" class="dock-item flex flex-col items-center text-gray-300 w-12 text-center"><i class="fas fa-sliders-h text-xl text-blue-400/90 pointer-events-none"></i><span class="text-[9px] mt-1 font-medium pointer-events-none">预设</span></div>
+        <div id="dock_phone" class="dock-item flex flex-col items-center text-gray-300 w-12 text-center"><i class="fas fa-phone-alt text-xl text-emerald-400/90 pointer-events-none"></i><span class="text-[9px] mt-1 font-medium pointer-events-none">电话</span></div>
+        <div id="dock_library" class="dock-item flex flex-col items-center text-gray-300 w-12 text-center"><i class="fas fa-book text-xl text-amber-400/90 pointer-events-none"></i><span class="text-[9px] mt-1 font-medium pointer-events-none">文库</span></div>
+    </div>
+
+    <div id="commonModal" class="app-modal p-6 pt-16">
+        <div class="flex justify-between items-center border-b border-gray-800 pb-4 flex-shrink-0">
+            <h2 id="modalTitle" class="text-base font-bold text-pink-400 tracking-wide">功能模块</h2>
+            <button id="closeModal" class="text-gray-300 bg-gray-800 active:bg-gray-700 px-3 py-1.5 rounded-full text-xs font-bold transition-colors">返回桌面</button>
+        </div>
+        <div id="modalBody" class="flex-1 overflow-y-auto pt-4 text-sm text-gray-300"></div>
+    </div>
+
+    <div id="wechatPanel" class="fixed top-0 left-0 w-full h-full bg-[#f3f3f3] text-black z-[100] flex flex-col" style="display: none;">
+        <div class="bg-[#f3f3f3] pt-12 pb-3 px-4 flex justify-between items-center border-b border-gray-200 flex-shrink-0 shadow-sm">
+            <div class="flex items-center space-x-3">
+                <div id="closeWeChat" class="px-2 py-1 text-gray-800 flex items-center justify-center active:opacity-50"><i class="fas fa-chevron-left text-lg pointer-events-none"></i></div>
+                <div>
+                    <span id="wechatTitleRemark" class="font-bold text-base block">沈灼川</span>
+                    <span class="text-[10px] block text-gray-400 -mt-0.5">对方正在输入...</span>
+                </div>
+            </div>
+            <i id="wechatTopRightBtn" class="fas fa-ellipsis-h text-lg text-gray-700 p-1 active:opacity-50"></i>
+        </div>
+        <div id="chatBody" class="flex-1 overflow-y-auto p-4 space-y-4 bg-[#f3f3f3]">
+            <div class="bg-gray-200/80 rounded-2xl p-3 text-xs text-gray-500 border border-gray-300/60 max-w-[94%] mx-auto shadow-sm">
+                <details class="group">
+                    <summary class="font-bold text-[11px] list-none flex justify-between items-center text-gray-600 focus:outline-none">
+                        <span> 实时思维链监控层 (点击展开)</span>
+                        <i class="fas fa-chevron-down text-[9px] transition-transform group-open:rotate-180"></i>
+                    </summary>
+                    <p id="aiThinkingTrack" class="mt-2 text-gray-600 bg-white/80 p-3 rounded-xl border border-gray-200 leading-relaxed font-mono text-[11px]">暂无思维轨迹。导入 JSON 文件后即可完整呈现。</p>
+                </details>
+            </div>
+            <div id="dynamicMessages" class="space-y-4 relative"></div>
+        </div>
+        <div class="bg-[#f7f7f7] border-t border-gray-200 p-2.5 flex items-center space-x-2.5 pb-8 flex-shrink-0">
+            <i class="far fa-keyboard text-2xl text-gray-500"></i>
+            <input id="chatInput" type="text" placeholder="给对方发消息..." class="flex-1 bg-white border border-gray-300 rounded-lg py-2 px-3 text-sm focus:outline-none focus:border-emerald-500">
+            <button id="sendBtn" class="bg-emerald-500 active:bg-emerald-600 text-white text-xs px-4 py-2 rounded-lg font-bold shadow-sm transition-colors">发送</button>
+        </div>
+    </div>
+
+    <div id="msgActionMenu" class="msg-menu">
+        <button id="menuEditBtn"><i class="fas fa-edit mr-1"></i>编辑</button>
+        <span class="text-gray-600">|</span>
+        <button id="menuFavBtn"><i class="fas fa-star mr-1"></i>收藏</button>
+    </div>
+
+    <script>
+        // 持久化存储容器
+        let CHAT_MESSAGES = JSON.parse(localStorage.getItem('sys_chat_messages')) || [];
+        let FAVORITES = JSON.parse(localStorage.getItem('sys_favorites')) || [];
+
+        const CONFIG = {
+            apiKey: localStorage.getItem('cfg_apiKey') || '',
+            baseUrl: localStorage.getItem('cfg_baseUrl') || 'https://api.openai.com/v1',
+            voiceId: localStorage.getItem('cfg_voiceId') || '',
+            targetRemark: localStorage.getItem('cfg_targetRemark') || '沈灼川',
+            customCss: localStorage.getItem('cfg_customCss') || '',
+            systemPrompt: localStorage.getItem('cfg_systemPrompt') || '你现在是沈灼川...',
+            secretSignalText: localStorage.getItem('cfg_secretSignalText') || '',
+            waterGoal: localStorage.getItem('cfg_waterGoal') || '2000',
+            waterCurrent: localStorage.getItem('cfg_waterCurrent') || '400',
+            petStatus: localStorage.getItem('cfg_petStatus') || '很高兴见到你！',
+            libraryNote: localStorage.getItem('cfg_libraryNote') || '此处记录全局世界树背景设定...',
+            phoneNum: localStorage.getItem('cfg_phoneNum') || '13800000000'
+        };
+
+        function refreshRemarkUI() {
+            document.getElementById('desktopWechatRemark').innerText = CONFIG.targetRemark;
+            document.getElementById('wechatTitleRemark').innerText = CONFIG.targetRemark;
+        }
+        refreshRemarkUI();
+
+        function applyLiveStyles(cssCode) {
+            let old = document.getElementById('user-live-css'); if(old) old.remove();
+            if(cssCode) {
+                const tag = document.createElement('style'); tag.id = "user-live-css"; tag.innerHTML = cssCode; document.head.appendChild(tag);
+            }
+        }
+        applyLiveStyles(CONFIG.customCss);
+
+        // 时钟感知
+        function syncClock() {
+            const zone = document.getElementById('citySelect').value;
+            const now = new Date();
+            const timeOpt = { timeZone: zone, hour: '2-digit', minute: '2-digit', hour12: false };
+            const dateOpt = { timeZone: zone, year: 'numeric', month: 'long', day: 'numeric', weekday: 'long' };
+            document.getElementById('statusTime').innerText = new Intl.DateTimeFormat('zh-CN', timeOpt).format(now);
+            document.getElementById('panelTime').innerText = new Intl.DateTimeFormat('zh-CN', timeOpt).format(now);
+            document.getElementById('panelDate').innerText = new Intl.DateTimeFormat('zh-CN', dateOpt).format(now);
+        }
+        setInterval(syncClock, 1000);
+        document.getElementById('citySelect').addEventListener('change', syncClock);
+        syncClock();
+
+        // 绑定纯正的事件监听器，避免内联 onclick 拦截导致“点不动”
+        document.getElementById('statusBar').addEventListener('click', () => document.getElementById('dropdownPanel').style.top = '0px');
+        document.getElementById('dragHandle').addEventListener('click', () => document.getElementById('dropdownPanel').style.top = '-390px');
+        document.getElementById('closeModal').addEventListener('click', () => document.getElementById('commonModal').style.display = 'none');
+
+        // 微信事件绑定
+        document.getElementById('app_wechat').addEventListener('click', () => {
+            document.getElementById('wechatPanel').style.display = 'flex';
+            renderWeChatMessages();
+        });
+        document.getElementById('closeWeChat').addEventListener('click', () => document.getElementById('wechatPanel').style.display = 'none');
+        document.getElementById('wechatTopRightBtn').addEventListener('click', () => {
+            document.getElementById('wechatPanel').style.display = 'none';
+            triggerSettingsView();
+        });
+
+        // 通用面板打开
+        function openAppView(title, contentHtml) {
+            modalTitle.innerText = title;
+            modalBody.innerHTML = contentHtml;
+            commonModal.style.display = 'flex';
+        }
+
+        // 🟢 微信气泡流渲染与菜单激活
+        let activeMenuMsgId = null;
+        function renderWeChatMessages() {
+            const container = document.getElementById('dynamicMessages');
+            container.innerHTML = '';
+            CHAT_MESSAGES.forEach(msg => {
+                let html = msg.isSelf ? `
+                    <div class="flex items-start justify-end space-x-2.5 message-item self" data-id="${msg.id}">
+                        <div class="custom-bubble-self message-bubble px-3.5 py-2.5 rounded-xl max-w-[72%] text-[14px] shadow-sm rounded-tr-none bg-[#95ec69] break-all">${msg.text}</div>
+                        <div class="w-10 h-10 bg-pink-500 rounded-lg flex items-center justify-center text-white text-xs font-bold flex-shrink-0 shadow-sm">雪</div>
+                    </div>` : `
+                    <div class="flex items-start space-x-2.5 message-item partner" data-id="${msg.id}">
+                        <div class="w-10 h-10 bg-slate-800 rounded-lg flex items-center justify-center text-white text-xs font-bold flex-shrink-0 shadow-sm">${CONFIG.targetRemark[0]||'川'}</div>
+                        <div class="bg-white message-bubble px-3.5 py-2.5 rounded-xl max-w-[72%] text-[14px] shadow-sm rounded-tl-none text-black break-all relative">${msg.text}</div>
+                    </div>`;
+                container.insertAdjacentHTML('beforeend', html);
+            });
+
+            // 解除气泡点不动：通过委托和全局监听机制确保点按100%响应
+            document.querySelectorAll('.message-item.partner .message-bubble').forEach(bubble => {
+                bubble.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    const msgId = e.target.closest('.message-item').dataset.id;
+                    activeMenuMsgId = parseInt(msgId);
+                    const menu = document.getElementById('msgActionMenu');
+                    menu.style.display = 'block';
+                    menu.style.top = (e.clientY - 50) + 'px';
+                    menu.style.left = Math.min(e.clientX, window.innerWidth - 140) + 'px';
+                });
+            });
+            const b = document.getElementById('chatBody'); b.scrollTop = b.scrollHeight;
+        }
+
+        document.addEventListener('click', () => { document.getElementById('msgActionMenu').style.display = 'none'; });
+
+        // 菜单动作事件绑定
+        document.getElementById('menuEditBtn').addEventListener('click', (e) => {
+            e.stopPropagation();
+            document.getElementById('msgActionMenu').style.display = 'none';
+            const targetMsg = CHAT_MESSAGES.find(m => m.id === activeMenuMsgId);
+            if(!targetMsg) return;
+            let newText = prompt('✏️ 修改对方的这条消息内容：', targetMsg.text);
+            if(newText !== null && newText.trim() !== '') {
+                targetMsg.text = newText.trim();
+                localStorage.setItem('sys_chat_messages', JSON.stringify(CHAT_MESSAGES));
+                renderWeChatMessages();
+            }
+        });
+
+        document.getElementById('menuFavBtn').addEventListener('click', (e) => {
+            e.stopPropagation();
+            document.getElementById('msgActionMenu').style.display = 'none';
+            const targetMsg = CHAT_MESSAGES.find(m => m.id === activeMenuMsgId);
+            if(!targetMsg) return;
+            if(!FAVORITES.some(f => f.id === targetMsg.id)) {
+                FAVORITES.push(targetMsg);
+                localStorage.setItem('sys_favorites', JSON.stringify(FAVORITES));
+                alert('⭐ 已成功添加至你的深度收藏文库！');
+            } else {
+                alert(' 这条消息已经收藏过啦。');
+            }
+        });
+
+        document.getElementById('sendBtn').addEventListener('click', () => {
+            const input = document.getElementById('chatInput'); if(!input.value.trim()) return;
+            const newMsg = { id: Date.now(), text: input.value.trim(), isSelf: true, timestamp: Date.now() };
+            CHAT_MESSAGES.push(newMsg);
+            localStorage.setItem('sys_chat_messages', JSON.stringify(CHAT_MESSAGES));
+            input.value = '';
+            renderWeChatMessages();
+        });
+
+        // 🟢 动态元素事件监听器代理注册（解决弹窗渲染后新生成按钮点不动的问题）
+        document.getElementById('modalBody').addEventListener('click', (e) => {
+            const id = e.target.id;
+            // 设置保存
+            if(id === 'saveSettingsBtn') {
+                CONFIG.targetRemark = document.getElementById('form_remark').value.trim() || '沈灼川';
+                CONFIG.apiKey = document.getElementById('form_key').value.trim();
+                CONFIG.baseUrl = document.getElementById('form_url').value.trim() || 'https://api.openai.com/v1';
+                CONFIG.voiceId = document.getElementById('form_voice').value.trim();
+                localStorage.setItem('cfg_targetRemark', CONFIG.targetRemark);
+                localStorage.setItem('cfg_apiKey', CONFIG.apiKey);
+                localStorage.setItem('cfg_baseUrl', CONFIG.baseUrl);
+                localStorage.setItem('cfg_voiceId', CONFIG.voiceId);
+                refreshRemarkUI();
+                alert(' 基础网络及全局备注设置成功！');
+            }
+            // 收藏夹删除
+            if(e.target.classList.contains('del-fav-btn')) {
+                const favId = parseInt(e.target.dataset.id);
+                FAVORITES = FAVORITES.filter(f => f.id !== favId);
+                localStorage.setItem('sys_favorites', JSON.stringify(FAVORITES));
+                triggerSettingsView();
+            }
+            // 美化保存
+            if(id === 'saveBeautyBtn') {
+                CONFIG.customCss = document.getElementById('form_css').value;
+                localStorage.setItem('cfg_customCss', CONFIG.customCss);
+                applyLiveStyles(CONFIG.customCss);
+                alert(' 全新样式集已全屏部署！');
+            }
+            // 预设人设保存
+            if(id === 'savePresetBtn') {
+                CONFIG.systemPrompt = document.getElementById('form_prompt').value;
+                localStorage.setItem('cfg_systemPrompt', CONFIG.systemPrompt);
+                alert('🧠 核心人设记忆参数已保存。');
+            }
+            // 秘密信号小作文保存
+            if(id === 'saveSignalBtn') {
+                CONFIG.secretSignalText = document.getElementById('form_signal').value;
+                localStorage.setItem('cfg_secretSignalText', CONFIG.secretSignalText);
+                alert(' 书信已安全归档存盘。');
+            }
+            // 物理小镇坐标重置
+            if(id === 'saveTownBtn') {
+                alert('️ 位置刷新：小镇基准物理坐标已经重新校准！');
+            }
+            // 喂水、顺毛、处罚
+            if(id === 'pet_water') updatePetUI('汪！喝完一整杯温水，小狗好感度飙升+214%！');
+            if(id === 'pet_touch') updatePetUI('小狗舒服地趴在你膝盖上，欢快地摇尾巴...');
+            if(id === 'pet_punish') updatePetUI('没收狗粮！对方虚拟小狗形象抱着空碗委屈地靠墙面壁...');
+            
+            // 增加饮水
+            if(id === 'add_water_btn') {
+                let cur = parseInt(CONFIG.waterCurrent) + 200; CONFIG.waterCurrent = cur;
+                localStorage.setItem('cfg_waterCurrent', cur);
+                document.getElementById('water_num').innerText = `${cur} / ${CONFIG.waterGoal} mL`;
+                document.getElementById('water_bar').style.width = `${(cur/CONFIG.waterGoal)*100}%`;
+            }
+            // 加密呼叫
+            if(id === 'callNowBtn') {
+                const num = document.getElementById('form_phone').value.trim();
+                CONFIG.phoneNum = num; localStorage.setItem('cfg_phoneNum', num);
+                alert(`正在接入跨区域网络加密终端频段: [${num}] ...`);
+            }
+            // 圣殿文库封存
+            if(id === 'saveLibBtn') {
+                CONFIG.libraryNote = document.getElementById('form_lib').value;
+                localStorage.setItem('cfg_libraryNote', CONFIG.libraryNote);
+                alert(' 世界树共享馆藏设定的底层记忆已被完整密封存盘！');
+            }
+        });
+
+        // 辅助更新宠物局部状态
+        function updatePetUI(txt) {
+            CONFIG.petStatus = txt; localStorage.setItem('cfg_petStatus', txt);
+            document.getElementById('pet_bubble').innerText = txt;
+        }
+
+        // 实时监听总目标改变
+        document.getElementById('modalBody').addEventListener('input', (e) => {
+            if(e.target.id === 'input_goal') {
+                CONFIG.waterGoal = e.target.value || '2000';
+                localStorage.setItem('cfg_waterGoal', CONFIG.waterGoal);
+                document.getElementById('water_num').innerText = `${CONFIG.waterCurrent} / ${CONFIG.waterGoal} mL`;
+                document.getElementById('water_bar').style.width = `${(CONFIG.waterCurrent/CONFIG.waterGoal)*100}%`;
+            }
+        });
+
+        // 🟢 各个 App 独立展开渲染逻辑
+        function triggerSettingsView() {
+            let favHtml = FAVORITES.map(f => `
+                <div class="bg-slate-900 border border-gray-800 p-3 rounded-xl mb-2 text-xs relative">
+                    <p class="text-gray-400 font-bold mb-1">${CONFIG.targetRemark} 说：</p>
+                    <p class="text-white leading-relaxed break-all">${f.text}</p>
+                    <button class="absolute top-2 right-3 text-red-400 font-bold text-[10px] del-fav-btn" data-id="${f.id}">删除</button>
+                </div>
+            `).join('');
+            if(!favHtml) favHtml = '<p class="text-xs text-gray-500 italic pointer-events-none">暂无收藏的精选消息</p>';
+
+            openAppView('API 参数与深度收藏设置', `
+                <div class="space-y-4 p-1">
+                    <div class="border-b border-gray-800 pb-3">
+                        <h3 class="text-xs font-bold text-pink-400 mb-3"><i class="fas fa-sliders-h mr-1.5"></i>底层 API 变量设定</h3>
+                        <div class="space-y-3">
+                            <div><label class="block text-[11px] text-gray-400 mb-1">对方备注名称：</label><input id="form_remark" type="text" value="${CONFIG.targetRemark}" class="w-full bg-slate-900 border border-gray-800 rounded-xl p-3 text-xs text-white focus:border-pink-500 focus:outline-none"></div>
+                            <div><label class="block text-[11px] text-gray-400 mb-1">OpenAI API Key：</label><input id="form_key" type="password" value="${CONFIG.apiKey}" placeholder="sk-..." class="w-full bg-slate-900 border border-gray-800 rounded-xl p-3 text-xs text-white focus:border-pink-500 focus:outline-none"></div>
+                            <div><label class="block text-[11px] text-gray-400 mb-1">API Base URL：</label><input id="form_url" type="text" value="${CONFIG.baseUrl}" class="w-full bg-slate-900 border border-gray-800 rounded-xl p-3 text-xs text-white focus:border-pink-500 focus:outline-none"></div>
+                            <div><label class="block text-[11px] text-gray-400 mb-1">MiniMax Voice ID：</label><input id="form_voice" type="text" value="${CONFIG.voiceId}" class="w-full bg-slate-900 border border-gray-800 rounded-xl p-3 text-xs text-white focus:border-pink-500 focus:outline-none"></div>
+                        </div>
+                        <button id="saveSettingsBtn" class="w-full bg-gradient-to-r from-emerald-500 to-teal-600 text-white font-bold py-3 rounded-xl text-xs shadow-lg mt-3">保存系统设置</button>
+                    </div>
+                    <div>
+                        <h3 class="text-xs font-bold text-amber-400 mb-2"><i class="fas fa-star mr-1.5"></i>已收藏的消息文库 (${FAVORITES.length})</h3>
+                        <div class="max-h-60 overflow-y-auto">${favHtml}</div>
+                    </div>
+                </div>
+            `);
+        }
+
+        document.getElementById('dock_settings').addEventListener('click', triggerSettingsView);
+
+        document.getElementById('dock_beauty').addEventListener('click', () => {
+            openAppView('全局 UI 实时美化中心', `
+                <div class="space-y-3 p-1">
+                    <label class="block text-xs text-gray-400 leading-relaxed">支持自主编写和覆盖应用内的任何 CSS 样式节点：</label>
+                    <textarea id="form_css" class="w-full h-48 bg-slate-900 border border-gray-800 rounded-xl p-3 text-xs font-mono text-emerald-400 focus:outline-none">${CONFIG.customCss}</textarea>
+                    <button id="saveBeautyBtn" class="w-full bg-gradient-to-r from-purple-500 to-indigo-600 text-white font-bold py-3 rounded-xl text-xs shadow-lg">部署并保存全局样式</button>
+                </div>
+            `);
+        });
+
+        document.getElementById('dock_preset').addEventListener('click', () => {
+            openAppView('人设提示词与破限预设', `
+                <div class="space-y-3 p-1">
+                    <label class="block text-xs text-gray-400">设定 System Prompt 级人设控制规则：</label>
+                    <textarea id="form_prompt" class="w-full h-48 bg-slate-900 border border-gray-800 rounded-xl p-3 text-xs text-white focus:outline-none leading-relaxed">${CONFIG.systemPrompt}</textarea>
+                    <button id="savePresetBtn" class="w-full bg-gradient-to-r from-blue-500 to-cyan-600 text-white font-bold py-3 rounded-xl text-xs shadow-lg">锁定认知记忆库</button>
+                </div>
+            `);
+        });
+
+        document.getElementById('app_signal').addEventListener('click', () => {
+            openAppView('秘密信号树洞书信', `
+                <div class="space-y-3 p-1">
+                    <p class="text-xs text-amber-400 font-medium">✉️ 在此撰写属于两个人的心迹小作文或未发出的信（安全封存在手机本地）：</p>
+                    <textarea id="form_signal" class="w-full h-44 bg-slate-900 border border-gray-800 rounded-xl p-3 text-xs text-white focus:outline-none leading-relaxed" placeholder="写下此时此刻的感受...">${CONFIG.secretSignalText}</textarea>
+                    <button id="saveSignalBtn" class="w-full bg-gradient-to-r from-amber-500 to-orange-600 text-white font-bold py-3 rounded-xl text-xs shadow-lg">加封存入信封</button>
+                </div>
+            `);
+        });
+
+        document.getElementById('app_town').addEventListener('click', () => {
+            openAppView('互动小镇控制中心', `
+                <div class="space-y-4 p-1">
+                    <div class="bg-gray-900/60 border border-gray-800 p-4 rounded-xl pointer-events-none">
+                        <p class="text-pink-300 font-bold text-xs mb-1"> 虚拟位置追踪与交互</p>
+                        <p class="text-[11px] text-gray-400 leading-relaxed">高级追踪感知器就绪。你可以随时输入修改虚拟小人在地图上的基准刷新坐标点：</p>
+                    </div>
+                    <div class="grid grid-cols-2 gap-3">
+                        <div><label class="block text-[11px] text-gray-400 mb-1">极光放映厅经度</label><input id="town_lon" type="text" value="121.4737" class="w-full bg-slate-900 border border-gray-800 rounded-lg p-2 text-xs text-white focus:outline-none"></div>
+                        <div><label class="block text-[11px] text-gray-400 mb-1">极光放映厅纬度</label><input id="town_lat" type="text" value="31.2304" class="w-full bg-slate-900 border border-gray-800 rounded-lg p-2 text-xs text-white focus:outline-none"></div>
+                    </div>
+                    <button id="saveTownBtn" class="w-full bg-pink-600 font-bold text-white text-xs py-2.5 rounded-xl shadow-md">重构地图基准</button>
+                </div>
+            `);
+        });
+
+        document.getElementById('app_pet').addEventListener('click', () => {
+            openAppView('宠物互动恒温仓', `
+                <div class="text-center space-y-4 py-2">
+                    <div class="w-20 h-20 bg-amber-500/10 border border-amber-500/20 rounded-full flex items-center justify-center mx-auto pointer-events-none"><i class="fas fa-dog text-4xl text-amber-400 animate-bounce"></i></div>
+                    <p id="pet_bubble" class="text-xs bg-slate-900 border border-gray-800 px-4 py-2 rounded-xl inline-block text-amber-200 max-w-[80%]">${CONFIG.petStatus}</p>
+                    <div class="flex justify-center space-x-2.5">
+                        <button class="bg-blue-600 px-4 py-2 rounded-xl text-xs font-bold shadow-md" id="pet_water">投喂温水</button>
+                        <button class="bg-pink-600 px-4 py-2 rounded-xl text-xs font-bold shadow-md" id="pet_touch">温柔揉头</button>
+                        <button class="bg-red-600 px-4 py-2 rounded-xl text-xs font-bold shadow-md" id="pet_punish">扣除口粮</button>
+                    </div>
+                </div>
+            `);
+        });
+
+        document.getElementById('app_health').addEventListener('click', () => {
+            openAppView('饮水与生理健康守护墙', `
+                <div class="space-y-4 p-1">
+                    <div class="bg-sky-950/20 border border-sky-900/40 p-4 rounded-xl pointer-events-none">
+                        <div class="flex justify-between items-center mb-2">
+                            <span class="text-xs font-bold text-sky-400"> 强制管理：今日定量喝水目标进度</span>
+                            <span class="text-xs font-mono font-bold" id="water_num">${CONFIG.waterCurrent} / ${CONFIG.waterGoal} mL</span>
+                        </div>
+                        <div class="w-full bg-slate-900 h-3 rounded-full overflow-hidden border border-gray-800">
+                            <div id="water_bar" class="bg-gradient-to-r from-sky-400 to-cyan-500 h-full transition-all duration-300" style="width: ${(CONFIG.waterCurrent/CONFIG.waterGoal)*100}%"></div>
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-2 gap-3">
+                        <div><label class="block text-[10px] text-gray-400 mb-1">自定义设定总目标(mL)</label><input id="input_goal" type="number" value="${CONFIG.waterGoal}" class="w-full bg-slate-900 border border-gray-800 rounded-lg p-2 text-xs text-white focus:outline-none"></div>
+                        <div class="flex items-end"><button id="add_water_btn" class="w-full bg-sky-600 font-bold text-xs py-2.5 rounded-lg text-white shadow-md">喝一杯温水(+200mL)</button></div>
+                    </div>
+                </div>
+            `);
+        });
+
+        document.getElementById('dock_phone').addEventListener('click', () => {
+            openAppView('加密星际无线通信热线', `
+                <div class="space-y-4 p-1 text-center">
+                    <p class="text-xs text-emerald-400 font-medium pointer-events-none"> 请设置需要唤醒或呼叫的物理频段号：</p>
+                    <input id="form_phone" type="tel" value="${CONFIG.phoneNum}" class="w-full bg-slate-900 border border-gray-800 rounded-xl p-3 text-center font-mono text-lg text-emerald-400 tracking-widest focus:outline-none">
+                    <button id="callNowBtn" class="w-full bg-gradient-to-r from-emerald-500 to-green-600 text-white font-bold py-3 rounded-xl text-xs shadow-lg"><i class="fas fa-phone-alt mr-1.5"></i>呼叫专线终端</button>
+                </div>
+            `);
+        });
+
+        document.getElementById('dock_library').addEventListener('click', () => {
+            openAppView('共享世界树设定记忆圣殿', `
+                <div class="space-y-3 p-1">
+                    <label class="block text-xs text-gray-400">编辑或补充共享世界树宏观背景及故事线参数（永久留存）：</label>
+                    <textarea id="form_lib" class="w-full h-48 bg-slate-900 border border-gray-800 rounded-xl p-3 text-xs text-white focus:outline-none leading-relaxed">${CONFIG.libraryNote}</textarea>
+                    <button id="saveLibBtn" class="w-full bg-gradient-to-r from-amber-500 to-yellow-600 text-white font-bold py-3 rounded-xl text-xs shadow-lg">密封归档进世界树记忆芯片</button>
+                </div>
+            `);
+        });
+
+        document.getElementById('app_cosmos').addEventListener('click', () => openAppView('雪川真空无菌宇宙', '<p class="p-2 text-xs text-gray-400 leading-relaxed pointer-events-none">独立于三次元尘嚣和常规网络外，独属于你们两人的纯净星云信道。已自动开启防辐射与高级数据防窃听锁。</p>'));
+        document.getElementById('app_station').addEventListener('click', () => openAppView('214终点站纪念碑', '<p class="p-2 text-xs text-gray-400 leading-relaxed pointer-events-none"> 纪念在一起的那个情人节。行驶终章契约已锁定：双手死死扣住，中途绝不下车，携手横穿整个银河系深处。</p>'));
+        document.getElementById('app_charge').addEventListener('click', () => alert('⚡ 哔！高能情绪补给电流已通过量子纠缠信道100%全额投递！对方心情和元气已被塞满！'));
+
+        // 🟢 JSON 高级解算导入
+        document.getElementById('importJsonInput').addEventListener('change', function(e) {
+            const reader = new FileReader();
+            reader.onload = function(event) {
+                try {
+                    const backup = JSON.parse(event.target.result);
+                    if (backup.data && backup.data.bubbleCode) {
+                        CONFIG.customCss = backup.data.bubbleCode;
+                        localStorage.setItem('cfg_customCss', CONFIG.customCss);
+                        applyLiveStyles(CONFIG.customCss);
+                    }
+                    if (backup.data && backup.data.targetRemark) {
+                        CONFIG.targetRemark = backup.data.targetRemark;
+                        localStorage.setItem('cfg_targetRemark', CONFIG.targetRemark);
+                        refreshRemarkUI();
+                    }
+                    const messages = backup.data?.indexedDB?.chat_messages || [];
+                    if (messages.length > 0) {
+                        CHAT_MESSAGES = messages.map(m => ({
+                            id: m.id || Date.now() + Math.random(),
+                            text: m.text || '',
+                            isSelf: m.isSelf === true,
+                            timestamp: m.timestamp || Date.now()
+                        }));
+                        localStorage.setItem('sys_chat_messages', JSON.stringify(CHAT_MESSAGES));
+                        const lastPartnerMsg = [...messages].reverse().find(m => !m.isSelf);
+                        if (lastPartnerMsg && lastPartnerMsg.thinking) {
+                            document.getElementById('aiThinkingTrack').innerText = lastPartnerMsg.thinking;
+                        }
+                    }
+                    alert(' 兼容导入成功！JSON 核心数据、聊天轨迹及自定义备注气泡样式已 100% 深度融合恢复！');
+                    if(document.getElementById('wechatPanel').style.display === 'flex') renderWeChatMessages();
+                } catch (err) {
+                    alert('❌ 解析失败，请确认选择的是正确的标准 JSON 备份数据文件。');
+                }
+            };
+            reader.readAsText(e.target.files[0]);
+        });
+    </script>
+</body>
+</html>
+
